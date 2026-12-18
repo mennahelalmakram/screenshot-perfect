@@ -72,14 +72,36 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-safe: var(--safe);
+  --color-safe-soft: var(--safe-soft);
+  --color-safe-ink: var(--safe-ink);
+  --color-caution: var(--caution);
+  --color-caution-soft: var(--caution-soft);
+  --color-caution-ink: var(--caution-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-navy-muted: var(--navy-muted);
+  --font-sans: "Tajawal", "Cairo", system-ui, sans-serif;
+  --shadow-card: 0 1px 2px oklch(0.208 0.042 265.755 / 4%), 0 10px 30px -14px oklch(0.208 0.042 265.755 / 16%);
+  --shadow-lift: 0 2px 4px oklch(0.208 0.042 265.755 / 6%), 0 22px 44px -18px oklch(0.208 0.042 265.755 / 28%);
+  --animate-mic-pulse: mic-pulse 1.6s ease-out infinite;
+  @keyframes mic-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--danger) 45%, transparent); }
+    100% { box-shadow: 0 0 0 1.4rem color-mix(in oklab, var(--danger) 0%, transparent); }
+  }
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --radius: 0.75rem;
+  --tap: 3rem;
+  /* Deep navy #0F172A on off-white #F8FAFC */
+  --background: oklch(0.984 0.003 247.858);
+  --foreground: oklch(0.208 0.042 265.755);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.208 0.042 265.755);
   --popover: var(--card);
   --popover-foreground: var(--card-foreground);
   --primary: oklch(0.208 0.042 265.755);
@@ -87,14 +109,26 @@
   --secondary: oklch(0.968 0.007 247.896);
   --secondary-foreground: oklch(0.208 0.042 265.755);
   --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
+  --muted-foreground: oklch(0.446 0.043 257.281);
+  --accent: oklch(0.955 0.012 250);
   --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.565 0.225 20);
   --destructive-foreground: oklch(0.984 0.003 247.858);
   --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
+  --input: oklch(0.869 0.022 252.894);
+  --ring: oklch(0.55 0.17 255);
+  --navy-muted: oklch(0.82 0.03 256);
+  --brand: oklch(0.55 0.17 255);
+  --brand-soft: oklch(0.955 0.025 250);
+  --safe: oklch(0.6 0.145 163);
+  --safe-soft: oklch(0.962 0.04 165);
+  --safe-ink: oklch(0.39 0.1 163);
+  --caution: oklch(0.77 0.165 75);
+  --caution-soft: oklch(0.967 0.055 90);
+  --caution-ink: oklch(0.44 0.11 60);
+  --danger: oklch(0.565 0.225 20);
+  --danger-soft: oklch(0.955 0.03 18);
+  --danger-ink: oklch(0.44 0.17 22);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -108,6 +142,20 @@
   --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
   --sidebar-border: oklch(0.929 0.013 255.508);
   --sidebar-ring: oklch(0.704 0.04 256.788);
+}
+
+/* Senior Mode: larger type, stronger contrast, taller buttons. */
+html.senior {
+  font-size: 122%;
+  --tap: 3.75rem;
+  --foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.129 0.042 264.695);
+  --muted-foreground: oklch(0.279 0.041 260.031);
+  --border: oklch(0.704 0.04 256.788);
+  --input: oklch(0.446 0.043 257.281);
+  --safe-ink: oklch(0.3 0.09 163);
+  --caution-ink: oklch(0.34 0.1 60);
+  --danger-ink: oklch(0.36 0.16 22);
 }
 
 .dark {
@@ -154,5 +202,29 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@utility tap {
+  min-height: var(--tap);
+}
+
+@utility card-surface {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

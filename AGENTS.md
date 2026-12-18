@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- AI calls go through `@lovable.dev/ai-gateway` in `src/lib/analysis.server.ts`, called only via the server functions in `src/lib/analysis.functions.ts`: keeps the key and prompts off the browser.
+- Audio is converted in the browser to 16 kHz mono WAV (`src/lib/audio.ts`) before upload: one format the audio model accepts from every browser, and small payloads.
+- History, contacts, safe word and Senior Mode live in browser localStorage through `src/lib/storage.ts`, not a database: the app promises alerts stay on the device.
+- Risk levels come only from `levelFromScore` in `src/lib/analysis.ts`; the model returns a score, never a level.
