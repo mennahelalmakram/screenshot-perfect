@@ -1,8 +1,9 @@
-import { GatewayError, streamChatCompletion, streamResponse } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 import { clampScore, type Verdict } from "./analysis";
 
-export type AnalysisOutcome = { ok: true; verdict: Verdict } | { ok: false; error: string };
+export type AnalysisOutcome =
+  | { ok: true; verdict: Verdict }
+  | { ok: false; error: string };
 
 const verdictSchema = z.object({
   score: z.number(),
@@ -61,7 +62,72 @@ const TEXT_PROMPT = `${BASE_PROMPT}
 ستصلك رسالة نصية أو نص مكالمة. اجعل transcript نصًا فارغًا.`;
 
 const AUDIO_PROMPT = `${BASE_PROMPT}
-ستصلك رسالة صوتية. اكتب في transcript ما قيل حرفيًا. حلل المضمون أولًا، ثم انتبه لطبيعة الصوت: التنفس، الوقفات، إيقاع الكلام، وأي نبرة آلية أو تقطيع غير بشري. لا تقل إن الصوت مقلّد إلا إذا سمعت دلائل واضحة، وإن لم يكن في المقطع كلام مفهوم فاذكر ذلك في headline واجعل الدرجة 50.`;
+ستصلك رسالة صوتية. حلل الصوت والمضمون، واكتب transcript كـ نص الكلام المسموع بالعربية.`;
+
+const GEMINI_MODEL = "gemini-2.5-flash";
+
+function getGeminiApiKey(): string | null {
+  const key = typeof process !== "undefined" ? process.env?.GEMINI_API_KEY : undefined;
+  return key && key.trim().length > 0 ? key.trim() : null;
+}
+
+async function callGeminiJson(params: {
+  systemPrompt: string;
+  userText: string;
+  audioBase64?: string;
+  audioMimeType?: string;
+}): Promise<Verdict> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    throw new Error("MISSING_GEMINI_KEY");
+  }
+
+  const parts: Array<Record<string, unknown>> = [{ text: params.userText }];
+  if (params.audioBase64 && params.audioMimeType) {
+    parts.push({
+      inline_data: {
+        mime_type: params.audioMimeType,
+        data: params.audioBase64,
+      },
+    });
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: params.systemPrompt }] },
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        temperature: 0.2,
+      },
+    }),
+  });
+
+  if (res.status === 429) {
+    throw new Error("RATE_LIMIT");
+  }
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`GEMINI_HTTP_${res.status}:${errText}`);
+  }
+
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+
+  const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const parsed = parseVerdict(rawText);
+  if (!parsed) {
+    throw new Error("INVALID_JSON");
+  }
+  return parsed;
+}
 
 function parseVerdict(raw: string): Verdict | null {
   try {
@@ -78,18 +144,25 @@ function parseVerdict(raw: string): Verdict | null {
 }
 
 function failure(error: unknown): AnalysisOutcome {
-  if (error instanceof GatewayError) {
-    console.error("AI analysis failed", error.code, error.httpStatus, error.ids);
-    if (error.httpStatus === 402) {
-      return { ok: false, error: "رصيد خدمة التحليل انتهى. حاول لاحقًا." };
-    }
-    if (error.httpStatus === 429) {
-      return { ok: false, error: "الخدمة مشغولة الآن. انتظر لحظات ثم حاول مرة أخرى." };
-    }
-  } else {
-    console.error("AI analysis failed", error);
+  const msg = error instanceof Error ? error.message : String(error);
+  console.error("AI analysis failed:", msg);
+
+  if (msg === "MISSING_GEMINI_KEY") {
+    return {
+      ok: false,
+      error: "مفتاح GEMINI_API_KEY غير مضبوط على Vercel. أضفه ثم أعد النشر.",
+    };
   }
-  return { ok: false, error: "تعذّر التحليل الآن. حاول مرة أخرى بعد قليل." };
+  if (msg === "RATE_LIMIT" || msg.includes("429")) {
+    return {
+      ok: false,
+      error: "الخدمة مشغولة الآن. انتظر لحظات ثم حاول مرة أخرى.",
+    };
+  }
+  return {
+    ok: false,
+    error: "تعذّر التحليل الآن. حاول مرة أخرى بعد قليل.",
+  };
 }
 
 const UNREADABLE: AnalysisOutcome = {
@@ -99,21 +172,11 @@ const UNREADABLE: AnalysisOutcome = {
 
 export async function analyzeTranscript(text: string): Promise<AnalysisOutcome> {
   try {
-    const stream = await streamResponse({
-      model: "openai/gpt-6-astra",
-      reasoning: { effort: "low" },
-      input: [
-        { role: "system", content: TEXT_PROMPT },
-        { role: "user", content: `الرسالة المطلوب تحليلها:\n"""\n${text}\n"""` },
-      ],
-      text: { format: { type: "json_schema", name: "verdict", strict: true, schema: jsonSchema } },
+    const verdict = await callGeminiJson({
+      systemPrompt: TEXT_PROMPT,
+      userText: `الرسالة المطلوب تحليلها:\n"""\n${text}\n"""`,
     });
-    let raw = "";
-    for await (const event of stream) {
-      if (event.type === "response.output_text.delta") raw += event.delta;
-    }
-    const verdict = parseVerdict(raw);
-    return verdict ? { ok: true, verdict: { ...verdict, transcript: "" } } : UNREADABLE;
+    return { ok: true, verdict: { ...verdict, transcript: "" } };
   } catch (error) {
     return failure(error);
   }
@@ -121,29 +184,13 @@ export async function analyzeTranscript(text: string): Promise<AnalysisOutcome> 
 
 export async function analyzeWavClip(wavBase64: string): Promise<AnalysisOutcome> {
   try {
-    const stream = await streamChatCompletion({
-      model: "google/gemini-3.8-flash",
-      messages: [
-        { role: "system", content: AUDIO_PROMPT },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: "حلل هذه الرسالة الصوتية." },
-            { type: "input_audio", input_audio: { data: wavBase64, format: "wav" } },
-          ],
-        },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: "verdict", strict: true, schema: jsonSchema },
-      },
+    const verdict = await callGeminiJson({
+      systemPrompt: AUDIO_PROMPT,
+      userText: "حلل هذه الرسالة الصوتية.",
+      audioBase64: wavBase64,
+      audioMimeType: "audio/wav",
     });
-    let raw = "";
-    for await (const event of stream) {
-      raw += event.choices?.[0]?.delta?.content ?? "";
-    }
-    const verdict = parseVerdict(raw);
-    return verdict ? { ok: true, verdict } : UNREADABLE;
+    return { ok: true, verdict };
   } catch (error) {
     return failure(error);
   }
