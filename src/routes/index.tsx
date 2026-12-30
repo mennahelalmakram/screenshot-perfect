@@ -41,7 +41,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "ارفع رسالة صوتية أو سجّلها أو الصق نصها، وصَدى أمان يوضح لك فورًا إن كانت آمنة أم محاولة احتيال ولماذا.",
+          "ارفع رسالة صوتية أو سجّلها أو الصق نصها، وصَدى أمان يوضح لك علامات الاحتيال فيها ولماذا.",
       },
       { property: "og:title", content: "فحص رسالة — صَدى أمان" },
       {
@@ -88,6 +88,7 @@ function CheckPage() {
   const [elapsed, setElapsed] = useState(0);
 
   const fileInput = useRef<HTMLInputElement>(null);
+  const toolsRef = useRef<HTMLElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const ticker = useRef<number | null>(null);
@@ -214,6 +215,23 @@ function CheckPage() {
     <div className="grid gap-5">
       <h1 className="sr-only">فحص رسالة</h1>
 
+      <section className="rounded-3xl bg-primary p-8 text-center text-primary-foreground">
+        <h2 className="text-3xl font-extrabold">صَدى أمان</h2>
+        <p className="mt-3 text-lg leading-8">
+          بيساعدك إنت وعيلتك تكشفوا رسايل النصب قبل ما تردوا أو تحوّلوا فلوس.
+        </p>
+        <p className="mt-2 text-sm leading-6 opacity-80">
+          النتيجة تقدير وممكن تغلط، ولو شاكك كلّم حد من عيلتك أو البنك.
+        </p>
+        <button
+          type="button"
+          onClick={() => toolsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
+          className="mt-5 cursor-pointer rounded-2xl bg-background px-8 py-3 text-lg font-extrabold text-foreground"
+        >
+          ابدأ الفحص
+        </button>
+      </section>
+
       <section className="card-surface p-5">
         <p className="text-lg leading-relaxed font-bold">
           وصلتك مكالمة أو رسالة مش مطمّن لها؟ خلّينا نسمعها معاك.
@@ -239,7 +257,7 @@ function CheckPage() {
         </ol>
       </section>
 
-      <section aria-label="طرق الفحص" className="grid grid-cols-2 gap-3">
+      <section ref={toolsRef} aria-label="طرق الفحص" className="grid grid-cols-2 gap-3">
         <input
           ref={fileInput}
           type="file"
