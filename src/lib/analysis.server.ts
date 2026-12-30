@@ -77,7 +77,7 @@ function getGeminiApiKey(): string | null {
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
-  timeoutMs = 12000,
+  timeoutMs: number,
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -141,7 +141,9 @@ function parseVerdict(raw: string): Verdict | null {
           return {
             kind,
             title: String(obj.title ?? "ملاحظة").trim() || "ملاحظة",
-            detail: String(obj.detail ?? "تم رصد مؤشر يحتاج للانتباه.").trim() || "تم رصد مؤشر يحتاج للانتباه.",
+            detail:
+              String(obj.detail ?? "تم رصد مؤشر يحتاج للانتباه.").trim() ||
+              "تم رصد مؤشر يحتاج للانتباه.",
           };
         })
       : [];
@@ -152,8 +154,16 @@ function parseVerdict(raw: string): Verdict | null {
       reasons:
         normalizedReasons.length > 0
           ? normalizedReasons
-          : [{ kind: "warn" as const, title: "تحقق إضافي", detail: "راجع الرسالة بحذر قبل التفاعل." }],
-      advice: String(json.advice ?? "لا تشارك أي أكواد أو بيانات شخصية.").trim() || "لا تشارك أي أكواد أو بيانات شخصية.",
+          : [
+              {
+                kind: "warn" as const,
+                title: "تحقق إضافي",
+                detail: "راجع الرسالة بحذر قبل التفاعل.",
+              },
+            ],
+      advice:
+        String(json.advice ?? "لا تشارك أي أكواد أو بيانات شخصية.").trim() ||
+        "لا تشارك أي أكواد أو بيانات شخصية.",
       transcript: typeof json.transcript === "string" ? json.transcript : "",
     };
 
@@ -176,70 +186,60 @@ async function tryGenerateWithModel(
   apiKey: string,
   model: string,
   payload: string,
+  timeoutMs: number,
 ): Promise<{ ok: true; verdict: Verdict } | { ok: false; retryable: boolean; error: string }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await fetchWithTimeout(
-        url,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: payload,
-        },
-        12000,
-      );
+  try {
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      },
+      timeoutMs,
+    );
 
-      if (RETRYABLE_STATUSES.has(res.status)) {
-        const errText = await res.text().catch(() => "");
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 600));
-          continue;
-        }
-        return { ok: false, retryable: true, error: `GEMINI_HTTP_${res.status}(${model}):${errText}` };
-      }
-
-      if (res.status === 404) {
-        const errText = await res.text().catch(() => "");
-        return { ok: false, retryable: true, error: `GEMINI_HTTP_404(${model}):${errText}` };
-      }
-
-      if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        throw new Error(`GEMINI_HTTP_${res.status}(${model}):${errText}`);
-      }
-
-      const data = (await res.json()) as {
-        candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
-        }>;
-      };
-
-      const parts = data.candidates?.[0]?.content?.parts ?? [];
-      const rawText = parts
-        .map((p) => (typeof p.text === "string" ? p.text : ""))
-        .join("\n")
-        .trim();
-
-      const parsed = parseVerdict(rawText);
-      if (!parsed) {
-        console.error("INVALID_JSON_RAW:", rawText.slice(0, 500));
-        return { ok: false, retryable: true, error: "INVALID_JSON" };
-      }
-      return { ok: true, verdict: parsed };
-    } catch (err) {
-      if (attempt === 0 && err instanceof Error && err.name === "AbortError") {
-        continue;
-      }
-      if (err instanceof Error && err.name === "AbortError") {
-        return { ok: false, retryable: true, error: `GEMINI_TIMEOUT(${model})` };
-      }
-      throw err;
+    if (RETRYABLE_STATUSES.has(res.status)) {
+      const errText = await res.text().catch(() => "");
+      return { ok: false, retryable: true, error: `GEMINI_HTTP_${res.status}(${model}):${errText}` };
     }
-  }
 
-  return { ok: false, retryable: true, error: `GEMINI_RETRY_EXHAUSTED(${model})` };
+    if (res.status === 404) {
+      const errText = await res.text().catch(() => "");
+      return { ok: false, retryable: true, error: `GEMINI_HTTP_404(${model}):${errText}` };
+    }
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`GEMINI_HTTP_${res.status}(${model}):${errText}`);
+    }
+
+    const data = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+
+    const parts = data.candidates?.[0]?.content?.parts ?? [];
+    const rawText = parts
+      .map((p) => (typeof p.text === "string" ? p.text : ""))
+      .join("\n")
+      .trim();
+
+    const parsed = parseVerdict(rawText);
+    if (!parsed) {
+      console.error("INVALID_JSON_RAW:", rawText.slice(0, 500));
+      return { ok: false, retryable: true, error: "INVALID_JSON" };
+    }
+    return { ok: true, verdict: parsed };
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      return { ok: false, retryable: true, error: `GEMINI_TIMEOUT(${model})` };
+    }
+    throw err;
+  }
 }
 
 async function callGeminiJson(params: {
@@ -252,6 +252,9 @@ async function callGeminiJson(params: {
   if (!apiKey) {
     throw new Error("MISSING_GEMINI_KEY");
   }
+
+  const isAudio = Boolean(params.audioBase64 && params.audioMimeType);
+  const timeoutMs = isAudio ? 45000 : 25000;
 
   const parts: Array<Record<string, unknown>> = [{ text: params.userText }];
   if (params.audioBase64 && params.audioMimeType) {
@@ -270,12 +273,13 @@ async function callGeminiJson(params: {
       responseMimeType: "application/json",
       responseSchema,
       temperature: 0.2,
+      thinkingConfig: { thinkingBudget: 0 },
     },
   });
 
   let lastError = "";
   for (const model of GEMINI_MODELS) {
-    const result = await tryGenerateWithModel(apiKey, model, payload);
+    const result = await tryGenerateWithModel(apiKey, model, payload, timeoutMs);
     if (result.ok) return result.verdict;
     lastError = result.error;
     if (!result.retryable) throw new Error(result.error);
@@ -284,7 +288,7 @@ async function callGeminiJson(params: {
   const discovered = await listAvailableGeminiModels(apiKey);
   for (const model of discovered) {
     if (GEMINI_MODELS.includes(model)) continue;
-    const result = await tryGenerateWithModel(apiKey, model, payload);
+    const result = await tryGenerateWithModel(apiKey, model, payload, timeoutMs);
     if (result.ok) return result.verdict;
     lastError = result.error;
     if (!result.retryable) throw new Error(result.error);
