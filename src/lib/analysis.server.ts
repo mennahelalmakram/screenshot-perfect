@@ -62,13 +62,18 @@ const TEXT_PROMPT = `${BASE_PROMPT}
 ستصلك رسالة نصية أو نص مكالمة. اجعل transcript نصًا فارغًا.`;
 
 const AUDIO_PROMPT = `${BASE_PROMPT}
-ستصلك رسالة صوتية. حلل الصوت والمضمون، واكتب transcript كـ نص الكلام المسموع بالعربية.`;
+ستصلك رسالة صوتية أو تسجيل مكالمة. حلل الصوت والمضمون والنبرات (هل تبدو طبيعية أم مقلّدة/مريبة)، واكتب transcript كـ نص الكلام المسموع بالعربية.`;
 
 const GEMINI_MODELS = [
-  "gemini-2.5-flash-lite",
   "gemini-2.5-flash",
-  "gemini-2.5-pro",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
 ];
+
+function isTextCapableGeminiModel(name: string): boolean {
+  if (!name.includes("gemini")) return false;
+  return !/(tts|audio|live|image|imagen|veo|embedding|aqa|lyria)/i.test(name);
+}
 
 function getGeminiApiKey(): string | null {
   const key = typeof process !== "undefined" ? process.env?.GEMINI_API_KEY : undefined;
@@ -88,9 +93,9 @@ async function listAvailableGeminiModels(apiKey: string): Promise<string[]> {
       const methods = m.supportedGenerationMethods ?? [];
       if (!methods.includes("generateContent")) continue;
       const clean = (m.name ?? "").replace(/^models\//, "");
-      if (clean && clean.includes("gemini")) names.push(clean);
+      if (clean && isTextCapableGeminiModel(clean)) names.push(clean);
     }
-    return names.slice(0, 5);
+    return names.slice(0, 6);
   } catch {
     return [];
   }
@@ -229,7 +234,7 @@ export async function analyzeTranscript(text: string): Promise<AnalysisOutcome> 
   try {
     const verdict = await callGeminiJson({
       systemPrompt: TEXT_PROMPT,
-      userText: `الرسالة المطلوب تحليلها:\n"""\n${text}\n"""`,
+      userText: `الرسالة أو المكالمة المطلوب تحليلها:\n"""\n${text}\n"""`,
     });
     return { ok: true, verdict: { ...verdict, transcript: "" } };
   } catch (error) {
@@ -237,13 +242,16 @@ export async function analyzeTranscript(text: string): Promise<AnalysisOutcome> 
   }
 }
 
-export async function analyzeWavClip(wavBase64: string): Promise<AnalysisOutcome> {
+export async function analyzeWavClip(
+  wavBase64: string,
+  audioMimeType = "audio/wav",
+): Promise<AnalysisOutcome> {
   try {
     const verdict = await callGeminiJson({
       systemPrompt: AUDIO_PROMPT,
-      userText: "حلل هذه الرسالة الصوتية.",
+      userText: "حلل هذه الرسالة الصوتية أو تسجيل المكالمة.",
       audioBase64: wavBase64,
-      audioMimeType: "audio/wav",
+      audioMimeType,
     });
     return { ok: true, verdict };
   } catch (error) {
