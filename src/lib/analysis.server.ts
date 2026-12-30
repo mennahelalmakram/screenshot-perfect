@@ -143,19 +143,32 @@ async function findReportedUrls(urls: string[]): Promise<number | null> {
   const key = getEnv("SAFE_BROWSING_API_KEY");
   if (!key) return null;
   try {
-    const query = new URLSearchParams({ key });
-    for (const u of urls) query.append("urls", /^https?:\/\//i.test(u) ? u : `http://${u}`);
+    // v4 بيرد JSON، وجوجل هتوقفه في 31 مارس 2027
     const res = await fetchWithTimeout(
-      `https://safebrowsing.googleapis.com/v5/urls:search?${query}`,
-      { method: "GET" },
+      `https://safebrowsing.googleapis.com/v4/threatMatches:find?key=${encodeURIComponent(key)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client: { clientId: "sada-aman", clientVersion: "1.0" },
+          threatInfo: {
+            threatTypes: ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"],
+            platformTypes: ["ANY_PLATFORM"],
+            threatEntryTypes: ["URL"],
+            threatEntries: urls.map((u) => ({
+              url: /^https?:\/\//i.test(u) ? u : `http://${u}`,
+            })),
+          },
+        }),
+      },
       6000,
     );
     if (!res.ok) {
       console.error("SAFE_BROWSING_HTTP", res.status);
       return null;
     }
-    const data = (await res.json()) as { threats?: unknown[] };
-    return data.threats?.length ?? 0;
+    const data = (await res.json()) as { matches?: unknown[] };
+    return data.matches?.length ?? 0;
   } catch (error) {
     console.error("SAFE_BROWSING_FAILED", error);
     return null;
