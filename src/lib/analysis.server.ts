@@ -64,11 +64,74 @@ const TEXT_PROMPT = `${BASE_PROMPT}
 const AUDIO_PROMPT = `${BASE_PROMPT}
 ستصلك رسالة صوتية. حلل الصوت والمضمون، واكتب transcript كـ نص الكلام المسموع بالعربية.`;
 
-const GEMINI_MODELS = ["gemini-2.0-flash", "gemini-1.5-flash"];
+const GEMINI_MODELS = [
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.5-pro",
+];
 
 function getGeminiApiKey(): string | null {
   const key = typeof process !== "undefined" ? process.env?.GEMINI_API_KEY : undefined;
   return key && key.trim().length > 0 ? key.trim() : null;
+}
+
+async function listAvailableGeminiModels(apiKey: string): Promise<string[]> {
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+    };
+    const names: string[] = [];
+    for (const m of data.models ?? []) {
+      const methods = m.supportedGenerationMethods ?? [];
+      if (!methods.includes("generateContent")) continue;
+      const clean = (m.name ?? "").replace(/^models\//, "");
+      if (clean && clean.includes("gemini")) names.push(clean);
+    }
+    return names.slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+async function tryGenerateWithModel(
+  apiKey: string,
+  model: string,
+  payload: string,
+): Promise<{ ok: true; verdict: Verdict } | { ok: false; is404: boolean; error: string }> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: payload,
+  });
+
+  if (res.status === 429) {
+    throw new Error("RATE_LIMIT");
+  }
+  if (res.status === 404) {
+    const errText = await res.text().catch(() => "");
+    return { ok: false, is404: true, error: `GEMINI_HTTP_404(${model}):${errText}` };
+  }
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`GEMINI_HTTP_${res.status}(${model}):${errText}`);
+  }
+
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+
+  const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const parsed = parseVerdict(rawText);
+  if (!parsed) {
+    throw new Error("INVALID_JSON");
+  }
+  return { ok: true, verdict: parsed };
 }
 
 async function callGeminiJson(params: {
@@ -103,37 +166,19 @@ async function callGeminiJson(params: {
 
   let lastError = "";
   for (const model of GEMINI_MODELS) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: payload,
-    });
+    const result = await tryGenerateWithModel(apiKey, model, payload);
+    if (result.ok) return result.verdict;
+    lastError = result.error;
+    if (!result.is404) throw new Error(result.error);
+  }
 
-    if (res.status === 429) {
-      throw new Error("RATE_LIMIT");
-    }
-    if (res.status === 404) {
-      lastError = `GEMINI_HTTP_404:${await res.text().catch(() => "")}`;
-      continue;
-    }
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`GEMINI_HTTP_${res.status}:${errText}`);
-    }
-
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    const parsed = parseVerdict(rawText);
-    if (!parsed) {
-      throw new Error("INVALID_JSON");
-    }
-    return parsed;
+  const discovered = await listAvailableGeminiModels(apiKey);
+  for (const model of discovered) {
+    if (GEMINI_MODELS.includes(model)) continue;
+    const result = await tryGenerateWithModel(apiKey, model, payload);
+    if (result.ok) return result.verdict;
+    lastError = result.error;
+    if (!result.is404) throw new Error(result.error);
   }
 
   throw new Error(lastError || "GEMINI_MODEL_NOT_FOUND");
