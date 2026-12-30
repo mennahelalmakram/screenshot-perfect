@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowLeft,
@@ -227,6 +227,9 @@ function CheckPage() {
         >
           ابدأ الفحص
         </button>
+        <Link to="/train" className="mt-4 block text-lg font-bold underline">
+          العب "درّب جدك"
+        </Link>
       </section>
 
       <section className="card-surface p-5">
