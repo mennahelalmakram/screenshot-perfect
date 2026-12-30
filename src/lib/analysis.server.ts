@@ -64,7 +64,7 @@ const TEXT_PROMPT = `${BASE_PROMPT}
 const AUDIO_PROMPT = `${BASE_PROMPT}
 ستصلك رسالة صوتية. حلل الصوت والمضمون، واكتب transcript كـ نص الكلام المسموع بالعربية.`;
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODELS = ["gemini-2.0-flash", "gemini-1.5-flash"];
 
 function getGeminiApiKey(): string | null {
   const key = typeof process !== "undefined" ? process.env?.GEMINI_API_KEY : undefined;
@@ -92,41 +92,51 @@ async function callGeminiJson(params: {
     });
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: params.systemPrompt }] },
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.2,
-      },
-    }),
+  const payload = JSON.stringify({
+    system_instruction: { parts: [{ text: params.systemPrompt }] },
+    contents: [{ role: "user", parts }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      temperature: 0.2,
+    },
   });
 
-  if (res.status === 429) {
-    throw new Error("RATE_LIMIT");
-  }
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`GEMINI_HTTP_${res.status}:${errText}`);
+  let lastError = "";
+  for (const model of GEMINI_MODELS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload,
+    });
+
+    if (res.status === 429) {
+      throw new Error("RATE_LIMIT");
+    }
+    if (res.status === 404) {
+      lastError = `GEMINI_HTTP_404:${await res.text().catch(() => "")}`;
+      continue;
+    }
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`GEMINI_HTTP_${res.status}:${errText}`);
+    }
+
+    const data = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const parsed = parseVerdict(rawText);
+    if (!parsed) {
+      throw new Error("INVALID_JSON");
+    }
+    return parsed;
   }
 
-  const data = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-
-  const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  const parsed = parseVerdict(rawText);
-  if (!parsed) {
-    throw new Error("INVALID_JSON");
-  }
-  return parsed;
+  throw new Error(lastError || "GEMINI_MODEL_NOT_FOUND");
 }
 
 function parseVerdict(raw: string): Verdict | null {
