@@ -220,9 +220,6 @@ function CheckPage() {
         <p className="mt-3 text-lg leading-8">
           بيساعدك إنت وعيلتك تكشفوا رسايل النصب قبل ما تردوا أو تحوّلوا فلوس.
         </p>
-        <p className="mt-2 text-sm leading-6 opacity-80">
-          النتيجة تقدير وممكن تغلط، ولو شاكك كلّم حد من عيلتك أو البنك.
-        </p>
         <button
           type="button"
           onClick={() => toolsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
@@ -255,6 +252,16 @@ function CheckPage() {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section className="card-surface p-6">
+        <h2 className="text-xl font-extrabold">خلي بالك</h2>
+        <ul className="mt-3 list-disc space-y-2 pr-5 leading-7 text-muted-foreground">
+          <li>عمرنا ما هنطلب منك كلمة سر البنك أو كود التفعيل أو فلوس.</li>
+          <li>النتيجة تقدير وممكن تغلط. لو شاكك، كلّم حد من عيلتك أو البنك.</li>
+          <li>امسح الأكواد وأرقام الحسابات قبل ما تلصق الرسالة.</li>
+          <li>المحتوى بيتبعت لخدمات ذكاء اصطناعي وبحث وفحص لينكات من جوجل.</li>
+        </ul>
       </section>
 
       <section ref={toolsRef} aria-label="طرق الفحص" className="grid grid-cols-2 gap-3">
