@@ -218,7 +218,7 @@ function CheckPage() {
       <section className="rounded-3xl bg-primary p-8 text-center text-primary-foreground">
         <h2 className="text-3xl font-extrabold">صَدى أمان</h2>
         <p className="mt-3 text-lg leading-8">
-          بيساعدك إنت وعيلتك تكشفوا رسايل النصب قبل ما تردوا أو تحوّلوا فلوس.
+          وصلتك رسالة أو مكالمة مش مطمّن لها؟ افحصها هنا قبل ما ترد أو تحوّل فلوس.
         </p>
         <button
           type="button"
@@ -230,10 +230,7 @@ function CheckPage() {
       </section>
 
       <section className="card-surface p-5">
-        <p className="text-lg leading-relaxed font-bold">
-          وصلتك مكالمة أو رسالة مش مطمّن لها؟ خلّينا نسمعها معاك.
-        </p>
-        <ol className="mt-4 grid grid-cols-3 gap-2">
+        <ol className="grid grid-cols-3 gap-2">
           {STEPS.map((step, index) => (
             <li key={step.title} className="relative flex flex-col items-center gap-2 text-center">
               <span className="grid size-12 place-items-center rounded-2xl bg-brand-soft text-brand">
