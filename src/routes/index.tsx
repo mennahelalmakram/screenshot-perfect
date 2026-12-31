@@ -130,6 +130,9 @@ function AudiencePicker() {
         <Link to="/guard" className="rounded-2xl bg-brand-soft p-4 text-center text-lg font-extrabold text-brand">
           🛡️ حارس المكالمة
         </Link>
+        <Link to="/lab" className="rounded-2xl bg-brand-soft p-4 text-center text-lg font-extrabold text-brand sm:col-span-2">
+          🧪 معمل الدومينات
+        </Link>
       </div>
     </section>
   );
