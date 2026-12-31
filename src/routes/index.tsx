@@ -77,6 +77,64 @@ function formatClock(seconds: number) {
   return `${m}:${s}`;
 }
 
+const AUDIENCES = {
+  senior: {
+    label: "👵 أنا كبير في السن",
+    tips: ["«موظف البنك» بيطلب الكود", "«ابنك» من رقم جديد وعايز فلوس", "جايزة محتاجة «رسوم» الأول"],
+  },
+  youth: {
+    label: "🧑 أنا من الشباب",
+    tips: ["«حسابك هيتقفل» ولينك تسجيل دخول", "شحن ألعاب أو هدايا مجانية", "شغل من البيت برسوم تقديم"],
+  },
+};
+
+function AudiencePicker() {
+  const [audience, setAudience] = useState<keyof typeof AUDIENCES>("senior");
+  const pick = (key: keyof typeof AUDIENCES) => {
+    setAudience(key);
+    try {
+      localStorage.setItem("audience", key);
+    } catch {
+      // التخزين مقفول
+    }
+  };
+  return (
+    <section className="card-surface grid gap-4 p-5">
+      <h2 className="text-center text-xl font-extrabold">إنت مين؟</h2>
+      <div className="grid grid-cols-2 gap-3">
+        {(Object.keys(AUDIENCES) as (keyof typeof AUDIENCES)[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={audience === key}
+            onClick={() => pick(key)}
+            className={cn(
+              "cursor-pointer rounded-2xl border-2 p-4 text-lg font-extrabold",
+              audience === key && "bg-primary text-primary-foreground",
+            )}
+          >
+            {AUDIENCES[key].label}
+          </button>
+        ))}
+      </div>
+      <p className="font-bold">أشهر الفخاخ اللي ممكن تقابلك:</p>
+      <ul className="list-disc space-y-1 pr-5 leading-7 text-muted-foreground">
+        {AUDIENCES[audience].tips.map((tip) => (
+          <li key={tip}>{tip}</li>
+        ))}
+      </ul>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Link to="/train" className="rounded-2xl bg-brand-soft p-4 text-center text-lg font-extrabold text-brand">
+          🎯 اختبر نفسك
+        </Link>
+        <Link to="/guard" className="rounded-2xl bg-brand-soft p-4 text-center text-lg font-extrabold text-brand">
+          🛡️ حارس المكالمة
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 function CheckPage() {
   const analyzeTextFn = useServerFn(analyzeText);
   const analyzeAudioFn = useServerFn(analyzeAudio);
@@ -227,10 +285,9 @@ function CheckPage() {
         >
           ابدأ الفحص
         </button>
-        <Link to="/train" className="mt-4 block text-lg font-bold underline">
-          العب "درّب جدك"
-        </Link>
       </section>
+
+      <AudiencePicker />
 
       <section className="card-surface p-5">
         <ol className="grid grid-cols-3 gap-2">
