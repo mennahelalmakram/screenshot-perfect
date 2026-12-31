@@ -37,13 +37,13 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "فحص رسالة — صَدى أمان" },
+      { title: "صَدى أمان" },
       {
         name: "description",
         content:
           "ارفع رسالة صوتية أو سجّلها أو الصق نصها، وصَدى أمان يوضح لك علامات الاحتيال فيها ولماذا.",
       },
-      { property: "og:title", content: "فحص رسالة — صَدى أمان" },
+      { property: "og:title", content: "صَدى أمان" },
       {
         property: "og:description",
         content: "تحليل فوري للرسائل الصوتية والنصية مع شرح واضح للسبب وخطوات طوارئ للعيلة.",
@@ -51,6 +51,7 @@ export const Route = createFileRoute("/")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
+    links: [{ rel: "manifest", href: "/manifest.webmanifest" }],
   }),
   component: CheckPage,
 });
