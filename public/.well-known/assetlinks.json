@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.sada_aman_manouzah.twa",
+      "sha256_cert_fingerprints": [
+        "BE:65:FD:28:1D:57:7D:8D:FB:C8:45:BF:49:79:08:F3:F4:52:5D:8E:8C:C8:79:51:36:64:E1:19:62:96:31:A1"
+      ]
+    }
+  }
+]
